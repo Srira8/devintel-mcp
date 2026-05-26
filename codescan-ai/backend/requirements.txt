@@ -6,3 +6,6 @@ python-jose[cryptography]
 bcrypt
 python-dotenv
 pydantic[email]
+PyJWT[crypto]
+requests
+anthropic

@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from .database import engine, Base
 from .routes.auth import router as auth_router
+from .routes.webhook import router as webhook_router
 from .auth import get_current_user
 from .models import User
 
@@ -20,6 +21,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(webhook_router)
 
 
 class UserResponse(BaseModel):
