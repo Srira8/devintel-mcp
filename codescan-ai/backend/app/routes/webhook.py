@@ -47,6 +47,7 @@ async def github_webhook(request: Request, background_tasks: BackgroundTasks):
             installation = payload.get("installation", {})
 
             pull_number = pr["number"]
+            pr_title = pr.get("title", "")
             repo_full_name = repo["full_name"]
             installation_id = installation.get("id")
 
@@ -61,6 +62,7 @@ async def github_webhook(request: Request, background_tasks: BackgroundTasks):
                 repo_full_name,
                 pull_number,
                 installation_id,
+                pr_title,
             )
             logger.info("Review queued for %s#%d", repo_full_name, pull_number)
             return {"status": "review_queued"}

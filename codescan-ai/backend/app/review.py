@@ -59,8 +59,11 @@ def run_review_pipeline(
     repo_full_name: str,
     pull_number: int,
     installation_id: int,
+    pr_title: str = "",
 ) -> None:
     from .github_auth import get_installation_access_token
+    from .database import SessionLocal
+    from .models import Review
 
     token = get_installation_access_token(installation_id)
     diff = fetch_pr_diff(repo_full_name, pull_number, token)
@@ -71,3 +74,15 @@ def run_review_pipeline(
     review = review_diff(diff)
     comment = f"## CodeScan AI Review\n\n{review}\n\n---\n*Powered by Claude*"
     post_pr_comment(repo_full_name, pull_number, token, comment)
+
+    db = SessionLocal()
+    try:
+        db.add(Review(
+            repo_full_name=repo_full_name,
+            pr_number=pull_number,
+            pr_title=pr_title,
+            review_text=review,
+        ))
+        db.commit()
+    finally:
+        db.close()
