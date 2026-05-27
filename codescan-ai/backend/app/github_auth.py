@@ -11,12 +11,18 @@ GITHUB_PRIVATE_KEY = os.getenv("GITHUB_PRIVATE_KEY")
 GITHUB_PRIVATE_KEY_PATH = os.getenv("GITHUB_PRIVATE_KEY_PATH")
 
 
-def _generate_app_jwt() -> str:
+def _load_private_key() -> str:
     if GITHUB_PRIVATE_KEY:
-        private_key = GITHUB_PRIVATE_KEY
-    else:
-        with open(GITHUB_PRIVATE_KEY_PATH, "r") as f:
-            private_key = f.read()
+        key = GITHUB_PRIVATE_KEY.replace('\\n', '\n')
+        if '-----BEGIN' not in key:
+            key = f"-----BEGIN RSA PRIVATE KEY-----\n{key}\n-----END RSA PRIVATE KEY-----"
+        return key
+    with open(GITHUB_PRIVATE_KEY_PATH, "r") as f:
+        return f.read()
+
+
+def _generate_app_jwt() -> str:
+    private_key = _load_private_key()
 
     now = int(time.time())
     payload = {
