@@ -7,13 +7,16 @@ from dotenv import load_dotenv
 load_dotenv()
 
 GITHUB_APP_ID = os.getenv("GITHUB_APP_ID")
+GITHUB_PRIVATE_KEY = os.getenv("GITHUB_PRIVATE_KEY")
 GITHUB_PRIVATE_KEY_PATH = os.getenv("GITHUB_PRIVATE_KEY_PATH")
 
 
 def _generate_app_jwt() -> str:
-    key_path = GITHUB_PRIVATE_KEY_PATH
-    with open(key_path, "r") as f:
-        private_key = f.read()
+    if GITHUB_PRIVATE_KEY:
+        private_key = GITHUB_PRIVATE_KEY
+    else:
+        with open(GITHUB_PRIVATE_KEY_PATH, "r") as f:
+            private_key = f.read()
 
     now = int(time.time())
     payload = {
