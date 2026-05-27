@@ -12,12 +12,11 @@ GITHUB_PRIVATE_KEY_PATH = os.getenv("GITHUB_PRIVATE_KEY_PATH")
 
 
 def _load_private_key() -> str:
-    if GITHUB_PRIVATE_KEY:
-        key = GITHUB_PRIVATE_KEY.replace('\\n', '\n')
-        if '-----BEGIN' not in key:
-            key = f"-----BEGIN RSA PRIVATE KEY-----\n{key}\n-----END RSA PRIVATE KEY-----"
-        return key
-    with open(GITHUB_PRIVATE_KEY_PATH, "r") as f:
+    key = os.environ.get("GITHUB_PRIVATE_KEY", "")
+    if key:
+        return key.replace("\\n", "\n")
+    path = os.environ.get("GITHUB_PRIVATE_KEY_PATH", "")
+    with open(path, "r") as f:
         return f.read()
 
 
