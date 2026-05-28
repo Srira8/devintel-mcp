@@ -1,5 +1,3 @@
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 
 const styles: Record<string, React.CSSProperties> = {
   root: {
@@ -348,8 +346,6 @@ const proFeatures = [
 ];
 
 export default function Landing() {
-  const navigate = useNavigate();
-
   const scrollToHowItWorks = (e: React.MouseEvent) => {
     e.preventDefault();
     document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
@@ -438,7 +434,7 @@ export default function Landing() {
       {/* Footer */}
       <footer>
         <div style={styles.footer}>
-          <span style={styles.footerText}>Built with Claude by CodeScan AI</span>
+          <span style={styles.footerText}>© 2026 CodeScan AI. All rights reserved.</span>
           <div style={styles.footerLinks}>
             <a href="/login" style={styles.footerLink}>Sign In</a>
             <a href="/register" style={styles.footerLink}>Register</a>
