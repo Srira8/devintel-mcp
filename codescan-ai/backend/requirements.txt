@@ -9,3 +9,4 @@ pydantic[email]
 PyJWT[crypto]
 requests
 anthropic
+stripe

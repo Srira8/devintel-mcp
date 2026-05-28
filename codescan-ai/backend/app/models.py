@@ -10,6 +10,9 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    subscription_tier = Column(String, default="free", nullable=False, server_default="free")
+    review_count = Column(Integer, default=0, nullable=False, server_default="0")
+    stripe_customer_id = Column(String, nullable=True)
 
 
 class Review(Base):

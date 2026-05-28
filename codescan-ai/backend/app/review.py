@@ -55,15 +55,28 @@ def post_pr_comment(repo_full_name: str, pull_number: int, token: str, body: str
     resp.raise_for_status()
 
 
+FREE_TIER_REVIEW_LIMIT = 5
+
+
 def run_review_pipeline(
     repo_full_name: str,
     pull_number: int,
     installation_id: int,
     pr_title: str = "",
 ) -> None:
+    import logging
     from .github_auth import get_installation_access_token
     from .database import SessionLocal
     from .models import Review
+
+    db = SessionLocal()
+    try:
+        review_count = db.query(Review).filter(Review.repo_full_name == repo_full_name).count()
+        if review_count >= FREE_TIER_REVIEW_LIMIT:
+            logging.info("free tier limit reached for repo %s", repo_full_name)
+            return
+    finally:
+        db.close()
 
     token = get_installation_access_token(installation_id)
     diff = fetch_pr_diff(repo_full_name, pull_number, token)
