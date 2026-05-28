@@ -29,6 +29,8 @@ app.include_router(stripe_router)
 class UserResponse(BaseModel):
     id: int
     email: str
+    subscription_tier: str
+    review_count: int
 
     class Config:
         from_attributes = True
