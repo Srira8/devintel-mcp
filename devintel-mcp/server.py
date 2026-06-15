@@ -1,3 +1,4 @@
+import asyncio
 import os
 import httpx
 from dotenv import load_dotenv
@@ -96,27 +97,37 @@ async def _overview(client: httpx.AsyncClient, base: str, owner: str, repo: str)
 
 
 async def _prs(client: httpx.AsyncClient, base: str, owner: str, repo: str) -> dict:
+    async def fetch_reviews(pr_number: int):
+        try:
+            r = await client.get(f"{base}/repos/{owner}/{repo}/pulls/{pr_number}/reviews")
+            reviews = r.json() if r.status_code == 200 else []
+            return reviews[-1]["state"] if reviews else None
+        except Exception:
+            return None
+
     try:
         prs_resp = await client.get(
             f"{base}/repos/{owner}/{repo}/pulls", params={"state": "open", "per_page": 5}
         )
         prs_resp.raise_for_status()
-        prs = []
-        for pr in prs_resp.json():
-            reviews_resp = await client.get(
-                f"{base}/repos/{owner}/{repo}/pulls/{pr['number']}/reviews"
-            )
-            reviews = reviews_resp.json() if reviews_resp.status_code == 200 else []
-            review_state = reviews[-1]["state"] if reviews else None
-            prs.append({
-                "number": pr["number"],
-                "title": pr["title"],
-                "author": pr["user"]["login"],
-                "created_at": pr["created_at"],
-                "draft": pr["draft"],
-                "review_state": review_state,
-            })
-        return {"open_prs": prs}
+        pr_list = prs_resp.json()
+
+        # independent API calls — run concurrently to reduce latency
+        review_states = await asyncio.gather(*[fetch_reviews(pr["number"]) for pr in pr_list])
+
+        return {
+            "open_prs": [
+                {
+                    "number": pr["number"],
+                    "title": pr["title"],
+                    "author": pr["user"]["login"],
+                    "created_at": pr["created_at"],
+                    "draft": pr["draft"],
+                    "review_state": state,
+                }
+                for pr, state in zip(pr_list, review_states)
+            ]
+        }
     except httpx.HTTPStatusError as e:
         return {"error": f"HTTP {e.response.status_code}: {e.response.text}"}
     except httpx.RequestError as e:
@@ -129,24 +140,30 @@ async def _tech_stack(client: httpx.AsyncClient, base: str, owner: str, repo: st
         "Dockerfile", "docker-compose.yml", "Makefile", "go.mod",
         "Cargo.toml", "pom.xml", "build.gradle", ".nvmrc", "tsconfig.json",
     }
-    try:
-        langs_resp = await client.get(f"{base}/repos/{owner}/{repo}/languages")
-        langs_resp.raise_for_status()
+    async def fetch_languages():
+        try:
+            r = await client.get(f"{base}/repos/{owner}/{repo}/languages")
+            r.raise_for_status()
+            return r.json()
+        except Exception:
+            return {}
 
-        contents_resp = await client.get(f"{base}/repos/{owner}/{repo}/contents")
-        contents = contents_resp.json() if contents_resp.status_code == 200 else []
-        root_files = [f["name"] for f in contents if isinstance(f, dict)]
-        detected = [f for f in root_files if f in key_files]
+    async def fetch_contents():
+        try:
+            r = await client.get(f"{base}/repos/{owner}/{repo}/contents")
+            return r.json() if r.status_code == 200 else []
+        except Exception:
+            return []
 
-        return {
-            "languages": langs_resp.json(),
-            "detected_configs": detected,
-            "root_structure": root_files,
-        }
-    except httpx.HTTPStatusError as e:
-        return {"error": f"HTTP {e.response.status_code}: {e.response.text}"}
-    except httpx.RequestError as e:
-        return {"error": f"Request failed: {str(e)}"}
+    # independent API calls — run concurrently to reduce latency
+    languages, contents = await asyncio.gather(fetch_languages(), fetch_contents())
+    root_files = [f["name"] for f in contents if isinstance(f, dict)]
+
+    return {
+        "languages": languages,
+        "detected_configs": [f for f in root_files if f in key_files],
+        "root_structure": root_files,
+    }
 
 
 if __name__ == "__main__":
