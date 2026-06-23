@@ -1,6 +1,6 @@
 # DevIntel MCP Server
 
-An MCP (Model Context Protocol) server for developer intelligence — web search and GitHub repository analysis, designed to plug into Claude Desktop or any MCP-compatible client.
+An MCP (Model Context Protocol) server for developer intelligence — web search, GitHub repository analysis, CI/CD status, Slack messaging, and Postgres introspection, designed to plug into Claude Desktop or any MCP-compatible client.
 
 ---
 
@@ -21,6 +21,53 @@ Analyzes a GitHub repository via the GitHub REST API. Supports three modes:
 
 ---
 
+### `get_cicd_status(owner, repo, max_workflows=5)`
+Fetches the most recent GitHub Actions workflow run for each workflow in a repository.
+
+Returns per-workflow: name, status, conclusion, triggering actor, branch, run URL, and created timestamp. Uses `GITHUB_TOKEN` (optional but recommended). Concurrent fetches via `asyncio.gather`.
+
+---
+
+### `post_slack_notification(message, channel_id=None)`
+Posts a message to a Slack channel. Uses `SLACK_BOT_TOKEN` for auth and `SLACK_CHANNEL_ID` as the default channel. Pass `channel_id` to override per-call.
+
+Returns: `ok`, `channel`, message timestamp (`ts`).
+
+### `get_slack_messages(limit=10, channel_id=None)`
+Fetches the last N messages from a Slack channel. Useful for pulling recent team context into an AI workflow. Same auth and channel-defaulting behavior as `post_slack_notification`.
+
+Returns: list of `{user, text, ts}` records.
+
+**Required env vars:** `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID` (default channel).
+
+**Required bot scopes:** `chat:write`, `channels:history` (or `groups:history` for private channels).
+
+---
+
+### `query_database(sql)`
+Runs a read-only SELECT query against the configured Postgres database. Non-SELECT statements (INSERT, UPDATE, DELETE, DROP, etc.) are rejected with a clear error — mutations are blocked at the server level.
+
+Requires `DATABASE_URL`.
+
+### `get_db_schema()`
+Lists all tables and columns (name + data type) in the `public` schema. Queries `information_schema` only — no application data is returned. Useful for giving an LLM context before it writes a query.
+
+Requires `DATABASE_URL`.
+
+---
+
+## Environment Variables
+
+| Variable | Required | Description |
+|---|---|---|
+| `TAVILY_API_KEY` | For `web_search` | Tavily search API key |
+| `GITHUB_TOKEN` | Optional | Raises GitHub rate limit from 60 to 5000 req/hr; required for private repos |
+| `SLACK_BOT_TOKEN` | For Slack tools | Bot token (`xoxb-...`) |
+| `SLACK_CHANNEL_ID` | For Slack tools | Default channel ID (e.g. `C0123456789`) |
+| `DATABASE_URL` | For DB tools | Postgres connection string (`postgres://user:pass@host/db`) |
+
+---
+
 ## Setup
 
 ```bash
@@ -29,7 +76,7 @@ cd devintel-mcp
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env and fill in your TAVILY_API_KEY and optionally GITHUB_TOKEN
+# Edit .env and fill in your keys
 ```
 
 ---
@@ -60,12 +107,17 @@ Add this to your Claude Desktop MCP config (`~/Library/Application Support/Claud
 ## Architecture
 
 - All HTTP calls use `async/await` with `httpx.AsyncClient` — non-blocking and efficient.
-- In `analyze_github_repo` (prs mode), all 5 PR review-state requests fire concurrently via `asyncio.gather`, cutting latency from ~1s to ~200ms.
-- In `analyze_github_repo` (tech_stack mode), the languages fetch and root contents fetch run concurrently via `asyncio.gather`.
+- Slack calls use `slack_sdk.web.async_client.AsyncWebClient`.
+- Postgres queries use `asyncpg` for fully async, non-blocking DB access.
+- `asyncio.gather` is used wherever multiple independent API calls can run concurrently:
+  - `analyze_github_repo` (prs mode): all PR review-state requests fire concurrently.
+  - `analyze_github_repo` (tech_stack mode): languages + root contents fetched concurrently.
+  - `get_cicd_status`: latest run for each workflow fetched concurrently.
 - Every tool returns `{"error": "..."}` on failure — the server never crashes on a bad API response.
+- `query_database` enforces read-only access via a regex guard before any query reaches Postgres.
 
 ---
 
 ## Tech Stack
 
-Python · FastMCP · httpx · asyncio · GitHub REST API · Tavily API
+Python · FastMCP · httpx · asyncio · asyncpg · slack-sdk · GitHub REST API · Tavily API · Slack API · Postgres
